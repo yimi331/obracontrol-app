@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/api.dart';
@@ -156,6 +158,13 @@ class _LoginPantallaState extends State<LoginPantalla> {
 
   /// Continuar con Google. Si el correo es nuevo, abre el registro para completar los datos.
   Future<void> _conGoogle() async {
+    // Versión de navegador (/app): Google no deja usar aquí el inicio de sesión
+    // del teléfono, así que se usa el de la página web (misma cuenta).
+    if (kIsWeb) {
+      final raiz = Config.apiUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+      await launchUrl(Uri.parse('$raiz/auth/google'), webOnlyWindowName: '_self');
+      return;
+    }
     if (!Sesion.conGoogle) {
       setState(() => _error = 'El acceso con Google todavía no está activado. '
           'Por ahora entra con tu correo y contraseña.');
@@ -172,9 +181,23 @@ class _LoginPantallaState extends State<LoginPantalla> {
       }
       // Si entró, la Puerta (main.dart) cambia de pantalla sola
     } on GoogleSignInException catch (e) {
-      if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
-        setState(() => _error = 'No pudimos conectarnos con Google. Inténtalo de nuevo.');
-      }
+      if (!mounted) return;
+      // El motivo exacto ayuda a saber qué falta (credencial Android, Google Play...)
+      final motivo = switch (e.code) {
+        // Android también responde "cancelado" cuando Google no reconoce la app
+        // (falta la credencial Android o no coincide la huella SHA-1)
+        GoogleSignInExceptionCode.canceled =>
+          'No se completó el inicio con Google. Si elegiste tu correo y volviste aquí, '
+              'falta la credencial Android en Google Cloud (paquete co.obracontrol.obracontrol_app y huella SHA-1).',
+        GoogleSignInExceptionCode.clientConfigurationError ||
+        GoogleSignInExceptionCode.providerConfigurationError =>
+          'Google no reconoce esta app. Revisa la credencial Android en Google Cloud '
+              '(paquete co.obracontrol.obracontrol_app y huella SHA-1).',
+        GoogleSignInExceptionCode.uiUnavailable =>
+          'Este teléfono no pudo abrir la ventana de Google. Revisa que tenga Google Play actualizado.',
+        _ => 'No pudimos conectarnos con Google. Inténtalo de nuevo.',
+      };
+      setState(() => _error = '$motivo\n(${e.code.name}${e.description == null ? '' : ': ${e.description}'})');
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.mensaje);
     } finally {

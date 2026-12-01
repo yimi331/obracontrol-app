@@ -58,7 +58,7 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
       };
       final google = widget.google;
       if (google != null) {
-        await Sesion.instancia.registrarConGoogle(google, datos);
+        await Sesion.instancia.registrarConGoogle(google, {...datos, 'password': _clave.text});
       } else {
         await Sesion.instancia.registrarCliente({...datos, 'correo': _correo.text.trim(), 'password': _clave.text});
       }
@@ -83,8 +83,11 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
           padding: const EdgeInsets.all(20),
           children: [
             if (widget.google != null) ...[
-              Text('Vas a crear tu cuenta con ${widget.google!.correo}. '
-                  'Completa estos datos una sola vez; después entrarás con Google.'),
+              Text(
+                'Vas a crear tu cuenta con ${widget.google!.correo}. '
+                'Completa estos datos una sola vez; después podrás entrar con Google '
+                'o con tu correo y la contraseña que crees aquí.',
+              ),
               const SizedBox(height: 16),
             ],
             SegmentedButton<String>(
@@ -118,34 +121,40 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
             TextFormField(
               controller: _telefono,
               keyboardType: TextInputType.phone,
-              decoration: InputDecoration(labelText: 'Teléfono', hintText: '3001234567', errorText: _errorDe('telefono')),
+              decoration: InputDecoration(
+                labelText: 'Teléfono',
+                hintText: '3001234567',
+                errorText: _errorDe('telefono'),
+              ),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Campo obligatorio' : null,
             ),
             if (widget.google == null) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _correo,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(labelText: 'Correo electrónico', errorText: _errorDe('correo')),
-              validator: (v) => (v ?? '').contains('@') ? null : 'Escribe un correo válido',
-            ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _correo,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(labelText: 'Correo electrónico', errorText: _errorDe('correo')),
+                validator: (v) => (v ?? '').contains('@') ? null : 'Escribe un correo válido',
+              ),
+            ],
             const SizedBox(height: 12),
             TextFormField(
               controller: _clave,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: 'Contraseña',
+                labelText: widget.google == null ? 'Contraseña' : 'Crea una contraseña',
                 helperText: 'Mínimo 8 caracteres, con letras y números',
                 errorText: _errorDe('password'),
               ),
               validator: (v) {
                 final t = v ?? '';
                 if (t.length < 8) return 'Mínimo 8 caracteres';
-                if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'[0-9]').hasMatch(t)) return 'Incluye letras y números';
+                if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'[0-9]').hasMatch(t)) {
+                  return 'Incluye letras y números';
+                }
                 return null;
               },
             ),
-            ],
             const SizedBox(height: 8),
             CheckboxListTile(
               value: _acepta,
@@ -160,7 +169,10 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Text(_error!, style: const TextStyle(color: Colores.rojo, fontWeight: FontWeight.w600)),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Colores.rojo, fontWeight: FontWeight.w600),
+                ),
               ),
             FilledButton(
               onPressed: _enviando ? null : _enviar,
