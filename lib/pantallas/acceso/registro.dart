@@ -1,0 +1,155 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../api/api.dart';
+import '../../sesion.dart';
+import '../../tema.dart';
+
+/// Registro de cliente (POST /auth/registro-cliente). Mismas reglas que la web.
+class RegistroPantalla extends StatefulWidget {
+  const RegistroPantalla({super.key});
+
+  @override
+  State<RegistroPantalla> createState() => _RegistroPantallaState();
+}
+
+class _RegistroPantallaState extends State<RegistroPantalla> {
+  final _llave = GlobalKey<FormState>();
+  final _nombre = TextEditingController();
+  final _documento = TextEditingController();
+  final _telefono = TextEditingController();
+  final _correo = TextEditingController();
+  final _clave = TextEditingController();
+  String _tipo = 'NATURAL';
+  bool _acepta = false;
+  bool _enviando = false;
+  Map<String, List<String>> _errores = {};
+  String? _error;
+
+  String? _errorDe(String campo) => _errores[campo]?.first;
+
+  Future<void> _enviar() async {
+    setState(() {
+      _errores = {};
+      _error = null;
+    });
+    if (!_llave.currentState!.validate()) return;
+    if (!_acepta) {
+      setState(() => _error = 'Debes aceptar la política de tratamiento de datos.');
+      return;
+    }
+    setState(() => _enviando = true);
+    try {
+      await Sesion.instancia.registrarCliente({
+        'tipo_persona': _tipo,
+        'nombre_razon_social': _nombre.text.trim(),
+        'documento': _documento.text.trim(),
+        'telefono': _telefono.text.trim(),
+        'correo': _correo.text.trim(),
+        'password': _clave.text,
+        'acepta_politica': true,
+      });
+      if (mounted) Navigator.of(context).pop();
+    } on ApiError catch (e) {
+      setState(() {
+        _errores = e.errores;
+        _error = e.errores.isEmpty ? e.mensaje : 'Revisa los datos marcados en rojo.';
+      });
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Crear cuenta de cliente')),
+      body: Form(
+        key: _llave,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'NATURAL', label: Text('Persona natural'), icon: Icon(Icons.person_outline)),
+                ButtonSegment(value: 'JURIDICA', label: Text('Empresa'), icon: Icon(Icons.business_outlined)),
+              ],
+              selected: {_tipo},
+              onSelectionChanged: (s) => setState(() => _tipo = s.first),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _nombre,
+              decoration: InputDecoration(
+                labelText: _tipo == 'NATURAL' ? 'Nombre completo' : 'Razón social',
+                errorText: _errorDe('nombre_razon_social'),
+              ),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Campo obligatorio' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _documento,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: _tipo == 'NATURAL' ? 'Número de cédula' : 'NIT con dígito (900123456-7)',
+                errorText: _errorDe('documento'),
+              ),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Campo obligatorio' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _telefono,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(labelText: 'Teléfono', hintText: '3001234567', errorText: _errorDe('telefono')),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Campo obligatorio' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _correo,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(labelText: 'Correo electrónico', errorText: _errorDe('correo')),
+              validator: (v) => (v ?? '').contains('@') ? null : 'Escribe un correo válido',
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _clave,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: 'Contraseña',
+                helperText: 'Mínimo 8 caracteres, con letras y números',
+                errorText: _errorDe('password'),
+              ),
+              validator: (v) {
+                final t = v ?? '';
+                if (t.length < 8) return 'Mínimo 8 caracteres';
+                if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'[0-9]').hasMatch(t)) return 'Incluye letras y números';
+                return null;
+              },
+            ),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              value: _acepta,
+              onChanged: (v) => setState(() => _acepta = v ?? false),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text(
+                'Acepto los términos de uso y autorizo el tratamiento de mis datos personales (Ley 1581 de 2012).',
+                style: TextStyle(fontSize: 13),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(_error!, style: const TextStyle(color: Colores.rojo, fontWeight: FontWeight.w600)),
+              ),
+            FilledButton(
+              onPressed: _enviando ? null : _enviar,
+              child: _enviando
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                  : const Text('Crear cuenta'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
