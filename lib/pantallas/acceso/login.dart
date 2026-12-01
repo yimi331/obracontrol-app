@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +32,86 @@ class _BotonRegistro extends StatelessWidget {
             Text(texto, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           ],
         ),
+      );
+}
+
+/// Logo "G" de Google en sus cuatro colores, dibujado (sin imágenes extra).
+class _LogoGoogle extends StatelessWidget {
+  const _LogoGoogle();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 22, height: 22, child: CustomPaint(painter: _PintorG()));
+}
+
+class _PintorG extends CustomPainter {
+  const _PintorG();
+
+  static const _azul = Color(0xFF4285F4);
+  static const _verde = Color(0xFF34A853);
+  static const _amarillo = Color(0xFFFBBC05);
+  static const _rojo = Color(0xFFEA4335);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grosor = size.width * 0.2;
+    final rect = Rect.fromLTWH(grosor / 2, grosor / 2, size.width - grosor, size.height - grosor);
+    double g(double grados) => grados * math.pi / 180;
+    Paint p(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = grosor;
+
+    // Arcos en sentido horario desde la derecha (0°); queda abierta arriba a la derecha
+    canvas.drawArc(rect, g(0), g(45), false, p(_azul));
+    canvas.drawArc(rect, g(45), g(90), false, p(_verde));
+    canvas.drawArc(rect, g(135), g(75), false, p(_amarillo));
+    canvas.drawArc(rect, g(210), g(105), false, p(_rojo));
+    // Barra horizontal azul de la G
+    canvas.drawRect(
+      Rect.fromLTWH(size.width / 2, size.height / 2 - grosor / 2, size.width / 2, grosor),
+      Paint()..color = _azul,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _BotonGoogle extends StatelessWidget {
+  const _BotonGoogle({required this.alTocar});
+  final VoidCallback? alTocar;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+        onPressed: alTocar,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF3C4043),
+          side: const BorderSide(color: Color(0xFFDADCE0), width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _LogoGoogle(),
+            SizedBox(width: 12),
+            Text('Iniciar sesión con Google', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+}
+
+/// Texto pequeño centrado entre secciones ("Inicia sesión con:", "o introduce:").
+class _Separador extends StatelessWidget {
+  const _Separador(this.texto);
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        texto,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colores.suave, fontSize: 17, fontWeight: FontWeight.w300),
       );
 }
 
@@ -74,6 +156,11 @@ class _LoginPantallaState extends State<LoginPantalla> {
 
   /// Continuar con Google. Si el correo es nuevo, abre el registro para completar los datos.
   Future<void> _conGoogle() async {
+    if (!Sesion.conGoogle) {
+      setState(() => _error = 'El acceso con Google todavía no está activado. '
+          'Por ahora entra con tu correo y contraseña.');
+      return;
+    }
     setState(() {
       _enviando = true;
       _error = null;
@@ -163,17 +250,6 @@ class _LoginPantallaState extends State<LoginPantalla> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: IconButton(
-                      tooltip: 'Dirección del servidor',
-                      icon: const Icon(Icons.settings_outlined, color: Colors.white70),
-                      onPressed: () async {
-                        await mostrarServidor(context);
-                        setState(() {});
-                      },
-                    ),
-                  ),
                   Image.asset('assets/logo.png', height: 84),
                   const SizedBox(height: 12),
                   const Text('ObraControl',
@@ -190,10 +266,15 @@ class _LoginPantallaState extends State<LoginPantalla> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text('Inicia sesión', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 4),
-                            const Text('Usa la misma cuenta de la página web.', style: TextStyle(color: Colores.suave)),
+                            const _Separador('Inicia sesión con:'),
+                            const SizedBox(height: 14),
+                            _BotonGoogle(alTocar: _enviando ? null : _conGoogle),
+                            const SizedBox(height: 6),
+                            const Text('¿Primera vez? Con Google también creas tu cuenta.',
+                                textAlign: TextAlign.center, style: TextStyle(color: Colores.suave, fontSize: 12)),
                             const SizedBox(height: 18),
+                            const _Separador('o introduce:'),
+                            const SizedBox(height: 6),
                             TextFormField(
                               controller: _correo,
                               keyboardType: TextInputType.emailAddress,
@@ -243,27 +324,9 @@ class _LoginPantallaState extends State<LoginPantalla> {
                                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                                   : const Text('Iniciar sesión'),
                             ),
-                            if (Sesion.conGoogle) ...[
-                              const SizedBox(height: 14),
-                              const Row(
-                                children: [
-                                  Expanded(child: Divider()),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 10),
-                                    child: Text('o', style: TextStyle(color: Colores.suave)),
-                                  ),
-                                  Expanded(child: Divider()),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              OutlinedButton.icon(
-                                onPressed: _enviando ? null : _conGoogle,
-                                icon: const Text('G',
-                                    style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.w900, fontSize: 18)),
-                                label: const Text('Continuar con Google'),
-                                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
-                              ),
-                            ],
+                            const SizedBox(height: 8),
+                            const Text('Usa la misma cuenta de la página web.',
+                                textAlign: TextAlign.center, style: TextStyle(color: Colores.suave, fontSize: 12)),
                           ],
                         ),
                       ),
@@ -308,9 +371,20 @@ class _LoginPantallaState extends State<LoginPantalla> {
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white54, fontSize: 12),
                   ),
-                  const SizedBox(height: 4),
-                  Text('Servidor: ${Config.apiUrl}',
-                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                  const SizedBox(height: 12),
+                  // Antes era la tuerca de arriba: tocar aquí abre la dirección del servidor
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () async {
+                      await mostrarServidor(context);
+                      setState(() {});
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text('Servidor: ${Config.apiUrl}  ·  Cambiar',
+                          textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+                    ),
+                  ),
                 ],
               ),
             ),
