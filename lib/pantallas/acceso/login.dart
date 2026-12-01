@@ -1,3 +1,4 @@
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/api.dart';
@@ -47,6 +48,14 @@ class _LoginPantallaState extends State<LoginPantalla> {
   bool _enviando = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    Sesion.correoRecordado().then((c) {
+      if (mounted && _correo.text.isEmpty) _correo.text = c;
+    });
+  }
+
   Future<void> _entrar() async {
     if (!_llave.currentState!.validate()) return;
     setState(() {
@@ -58,6 +67,29 @@ class _LoginPantallaState extends State<LoginPantalla> {
       // La Puerta (main.dart) cambia de pantalla sola al tener sesión
     } on ApiError catch (e) {
       setState(() => _error = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  /// Continuar con Google. Si el correo es nuevo, abre el registro para completar los datos.
+  Future<void> _conGoogle() async {
+    setState(() {
+      _enviando = true;
+      _error = null;
+    });
+    try {
+      final pendiente = await Sesion.instancia.entrarConGoogle();
+      if (pendiente != null && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RegistroPantalla(google: pendiente)));
+      }
+      // Si entró, la Puerta (main.dart) cambia de pantalla sola
+    } on GoogleSignInException catch (e) {
+      if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
+        setState(() => _error = 'No pudimos conectarnos con Google. Inténtalo de nuevo.');
+      }
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
     } finally {
       if (mounted) setState(() => _enviando = false);
     }
@@ -211,6 +243,27 @@ class _LoginPantallaState extends State<LoginPantalla> {
                                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
                                   : const Text('Iniciar sesión'),
                             ),
+                            if (Sesion.conGoogle) ...[
+                              const SizedBox(height: 14),
+                              const Row(
+                                children: [
+                                  Expanded(child: Divider()),
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 10),
+                                    child: Text('o', style: TextStyle(color: Colores.suave)),
+                                  ),
+                                  Expanded(child: Divider()),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              OutlinedButton.icon(
+                                onPressed: _enviando ? null : _conGoogle,
+                                icon: const Text('G',
+                                    style: TextStyle(color: Color(0xFF4285F4), fontWeight: FontWeight.w900, fontSize: 18)),
+                                label: const Text('Continuar con Google'),
+                                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+                              ),
+                            ],
                           ],
                         ),
                       ),

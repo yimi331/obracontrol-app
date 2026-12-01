@@ -5,8 +5,12 @@ import '../../sesion.dart';
 import '../../tema.dart';
 
 /// Registro de cliente (POST /auth/registro-cliente). Mismas reglas que la web.
+/// Con [google], completa el registro de un correo de Google: no pide correo
+/// ni contraseña (POST /auth/google-registro).
 class RegistroPantalla extends StatefulWidget {
-  const RegistroPantalla({super.key});
+  const RegistroPantalla({super.key, this.google});
+
+  final RegistroGoogle? google;
 
   @override
   State<RegistroPantalla> createState() => _RegistroPantallaState();
@@ -27,6 +31,12 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
 
   String? _errorDe(String campo) => _errores[campo]?.first;
 
+  @override
+  void initState() {
+    super.initState();
+    _nombre.text = widget.google?.nombre ?? '';
+  }
+
   Future<void> _enviar() async {
     setState(() {
       _errores = {};
@@ -39,15 +49,19 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
     }
     setState(() => _enviando = true);
     try {
-      await Sesion.instancia.registrarCliente({
+      final datos = {
         'tipo_persona': _tipo,
         'nombre_razon_social': _nombre.text.trim(),
         'documento': _documento.text.trim(),
         'telefono': _telefono.text.trim(),
-        'correo': _correo.text.trim(),
-        'password': _clave.text,
         'acepta_politica': true,
-      });
+      };
+      final google = widget.google;
+      if (google != null) {
+        await Sesion.instancia.registrarConGoogle(google, datos);
+      } else {
+        await Sesion.instancia.registrarCliente({...datos, 'correo': _correo.text.trim(), 'password': _clave.text});
+      }
       if (mounted) Navigator.of(context).pop();
     } on ApiError catch (e) {
       setState(() {
@@ -62,12 +76,17 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Crear cuenta de cliente')),
+      appBar: AppBar(title: Text(widget.google == null ? 'Crear cuenta de cliente' : 'Completa tu registro')),
       body: Form(
         key: _llave,
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (widget.google != null) ...[
+              Text('Vas a crear tu cuenta con ${widget.google!.correo}. '
+                  'Completa estos datos una sola vez; después entrarás con Google.'),
+              const SizedBox(height: 16),
+            ],
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(value: 'NATURAL', label: Text('Persona natural'), icon: Icon(Icons.person_outline)),
@@ -102,6 +121,7 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
               decoration: InputDecoration(labelText: 'Teléfono', hintText: '3001234567', errorText: _errorDe('telefono')),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Campo obligatorio' : null,
             ),
+            if (widget.google == null) ...[
             const SizedBox(height: 12),
             TextFormField(
               controller: _correo,
@@ -125,6 +145,7 @@ class _RegistroPantallaState extends State<RegistroPantalla> {
                 return null;
               },
             ),
+            ],
             const SizedBox(height: 8),
             CheckboxListTile(
               value: _acepta,
